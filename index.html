@@ -139,7 +139,24 @@ body.dark {
    which is what keeps every fixed-width element predictable on small screens */
 *, *::before, *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
+
+button, a, summary, input, select, .cal-cell, .subject-stat-row, .nav-btn, .chip, .task-item, [role="button"] {
+  touch-action: manipulation;
+}
+
+summary {
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.15s ease, transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+summary:active {
+  opacity: 0.72;
+  transform: scale(0.985);
+}
+
+a:active { opacity: 0.7; }
 
 /* --- 2. BASE & SCROLLBAR -------------------------------------------------- */
 html, body {
@@ -759,30 +776,123 @@ body.dark .btn.secondary:hover {
 .cal-dow { text-align: center; font-weight: 600; color: var(--muted); }
 
 .cal-cell {
-  height: 26px;
+  height: 28px;
   border-radius: 8px;
   text-align: center;
-  line-height: 26px;
+  line-height: 28px;
   cursor: pointer;
   position: relative;
   border: 1px solid transparent;
   will-change: transform;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.14s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.cal-cell:not(.disabled):active {
+  transform: scale(0.88);
+  background: var(--accent-soft);
 }
 
 .cal-cell.disabled { cursor: default; color: #9ca3af; }
 .cal-cell.today    { border-color: var(--text-soft); }
 .cal-cell.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+.cal-cell.selected:not(.disabled):active {
+  transform: scale(0.9);
+  background: var(--accent);
+  filter: brightness(0.93);
+}
 
-.cal-cell.has-lectures::after {
+.cal-cell.mass-selected {
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--danger);
+  border-color: var(--danger);
+  font-weight: 700;
+}
+body.dark .cal-cell.mass-selected {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+  border-color: #f87171;
+}
+
+.cal-cell.has-lectures::after,
+.cal-cell.has-absent::after,
+.cal-cell.is-holiday::after {
   content: "";
   position: absolute;
-  bottom: 3px;
+  bottom: 2px;
   left: 50%;
   width: 6px;
   height: 6px;
   border-radius: 999px;
   transform: translateX(-50%);
-  background: #22c55e;
+}
+
+.cal-cell.has-lectures::after { background: #22c55e; }
+.cal-cell.has-absent::after   { background: #ef4444; }
+.cal-cell.is-holiday::after   { background: #f59e0b; }
+
+.cal-cell.selected.has-lectures::after,
+.cal-cell.selected.has-absent::after,
+.cal-cell.selected.is-holiday::after {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+}
+
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.cal-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.cal-legend-dot.present { background: #22c55e; }
+.cal-legend-dot.absent  { background: #ef4444; }
+.cal-legend-dot.holiday { background: #f59e0b; }
+
+.mass-edit-bar {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mass-edit-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.mass-edit-sub {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.73rem;
+}
+.mass-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mass-edit-actions .btn {
+  flex: 1;
+  min-width: fit-content;
 }
 
 .toolbar {
@@ -2897,7 +3007,21 @@ Attrack by<a href="https://jenishestmoizavut.github.io/jenish.one" target="_blan
         <div class="day-calendar">
 
           <div class="card">
-            <h3>Calendar 🗓️</h3>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+              <h3 style="margin:0;">Calendar 🗓️</h3>
+              <button class="btn small secondary" id="massEditCalBtn" type="button" title="Select multiple days to mark absent or present">✏️ Mass edit</button>
+            </div>
+            <div id="massEditCalBar" class="mass-edit-bar" style="display:none;">
+              <div class="mass-edit-info">
+                <span id="massEditCount">0 days selected</span>
+                <span class="mass-edit-sub">Tap dates on calendar</span>
+              </div>
+              <div class="mass-edit-actions">
+                <button class="btn small danger" id="massMarkAbsentBtn" type="button" disabled>❌ Mark absent</button>
+                <button class="btn small" id="massMarkPresentBtn" type="button" disabled>✅ Present</button>
+                <button class="btn small secondary" id="massEditDoneBtn" type="button">Done</button>
+              </div>
+            </div>
             <div class="calendar">
               <div class="cal-header">
                 <button class="btn small secondary" id="prevMonthBtn" type="button">◀</button>
@@ -2906,9 +3030,13 @@ Attrack by<a href="https://jenishestmoizavut.github.io/jenish.one" target="_blan
               </div>
               <div class="cal-grid" id="calGrid"></div>
             </div>
-            <div class="hint" style="margin-top:8px;">
-              Tap a date to view or edit its lectures. Green dots indicate scheduled classes. 
-              To populate a day's classes, use the "Load day" button in the Lectures section below.
+            <div class="cal-legend">
+              <span class="cal-legend-item"><span class="cal-legend-dot present"></span>Present</span>
+              <span class="cal-legend-item"><span class="cal-legend-dot absent"></span>Absent</span>
+              <span class="cal-legend-item"><span class="cal-legend-dot holiday"></span>Holiday</span>
+            </div>
+            <div class="hint" style="margin-top:6px;">
+              Tap a date to view or edit its lectures. Use <strong>Mass edit</strong> to mark multiple absent days at once.
             </div>
           </div>
         </div>
@@ -2940,6 +3068,7 @@ Attrack by<a href="https://jenishestmoizavut.github.io/jenish.one" target="_blan
       <button class="btn small secondary" id="findNotesBtn" type="button">🔍 Notes</button>
       <button class="btn small secondary" id="checkCloudSyncBtn" type="button">☁️ Cloud updates</button>
       <button class="btn small danger" id="findAbsentBtn" type="button" style="outline:1px solid var(--danger); background:transparent; color:var(--danger);">❌ Absent log</button>
+      <button class="btn small secondary" id="findSubjectLogBtn" type="button">📚 Subject log</button>
     </div>
   </details>
 </div>
@@ -3339,6 +3468,30 @@ When you add or load lectures, they’re marked attended by default.
   </div>
 </div>
 
+<div id="subjectLogModalBackdrop" style="position:fixed; inset:0; background:rgba(2,6,23,0.45); display:none; align-items:center; justify-content:center; z-index:1400;">
+  <div class="card" style="width:min(520px,95%); max-height:82vh; display:flex; flex-direction:column; padding:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px solid var(--border); padding-bottom:8px;">
+      <h3 style="margin:0;">📚 Subject Log</h3>
+      <button id="closeSubjectLogBtn" class="btn small secondary" type="button">✕</button>
+    </div>
+
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+      <select id="subjectLogSelect" style="flex:1; min-width:160px;"></select>
+      <div style="display:flex; gap:4px;" id="subjectLogFilterGroup">
+        <button type="button" class="btn small" data-slog-filter="all">All</button>
+        <button type="button" class="btn small secondary" data-slog-filter="present">Present</button>
+        <button type="button" class="btn small secondary" data-slog-filter="absent">Absent</button>
+      </div>
+    </div>
+
+    <div id="subjectLogSummary" class="hint" style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+      <span>Select a subject to inspect its lectures.</span>
+    </div>
+
+    <div id="subjectLogList" class="subject-stats-list" style="overflow-y:auto; flex:1;"></div>
+  </div>
+</div>
+
 	          <div id="syncChoiceBackdrop" class="sync-choice-backdrop" aria-hidden="true">
             <div class="sync-choice-card" role="dialog" aria-modal="true" aria-labelledby="syncChoiceTitle">
               <h3 id="syncChoiceTitle">Changes found on another device</h3>
@@ -3729,12 +3882,15 @@ function describeStateDiff(localState, cloudState) {
       if (cStat !== lStat) {
         lectureDiffs.push({
           date: cLec.date,
-          html: `<b>${dateStr} · ${subName}</b>: Cloud has ${getStatusBadge(cStat)} vs This device ${getStatusBadge(lStat)}`
+          html: `<b>${dateStr} · ${escapeHtml(subName)}</b>: Cloud has ${getStatusBadge(cStat)} vs This device ${getStatusBadge(lStat)}`
         });
-      } else if (cLec.title && cLec.title !== lLec.title) {
+      } else if ((cLec.title || "") !== (lLec.title || "")) {
+        const noteDesc = cLec.title
+          ? `Note updated to "<em>${escapeHtml(cLec.title)}</em>"`
+          : `Note removed (was "<em>${escapeHtml(lLec.title)}</em>")`;
         lectureDiffs.push({
           date: cLec.date,
-          html: `<b>${dateStr} · ${subName}</b>: Note updated to "<em>${escapeHtml(cLec.title)}</em>"`
+          html: `<b>${dateStr} · ${escapeHtml(subName)}</b>: ${noteDesc}`
         });
       }
     }
@@ -3801,8 +3957,8 @@ function describeStateDiff(localState, cloudState) {
   }
 
   if (lectureDiffs.length > 0) {
-    diffItems.push(`<div style="margin-bottom:6px; font-weight:600; color:var(--text);">📅 Different Lectures (${lectureDiffs.length}):</div>`);
-    const limit = 8;
+    diffItems.push(`<div style="margin-bottom:6px; font-weight:600; color:var(--text);">📅 Lecture Changes (${lectureDiffs.length}):</div>`);
+    const limit = 20;
     const itemsToShow = lectureDiffs.slice(0, limit);
     itemsToShow.forEach(item => {
       diffItems.push(`<div style="margin-left:6px; margin-bottom:4px; font-size:0.82rem; line-height:1.4;">• ${item.html}</div>`);
@@ -3812,15 +3968,112 @@ function describeStateDiff(localState, cloudState) {
     }
   }
 
-  const localSubjNames = (localState?.subjects || []).map(s => s.name);
-  const cloudSubjNames = (cloudState?.subjects || []).map(s => s.name);
-  const newInCloud = cloudSubjNames.filter(n => !localSubjNames.includes(n));
-  if (newInCloud.length > 0) {
-    diffItems.push(`<div style="margin-top:6px;">📚 <strong>New Subjects in Cloud:</strong> ${newInCloud.join(", ")}</div>`);
+  // Holidays diff
+  const localHolidays = new Set(localState?.holidays || []);
+  const cloudHolidays = new Set(cloudState?.holidays || []);
+  const addedHolidays = [...cloudHolidays].filter(h => !localHolidays.has(h)).sort();
+  const removedHolidays = [...localHolidays].filter(h => !cloudHolidays.has(h)).sort();
+  if (addedHolidays.length || removedHolidays.length) {
+    diffItems.push(`<div style="margin-top:8px; font-weight:600; color:var(--text);">🏖️ Holidays:</div>`);
+    if (addedHolidays.length) {
+      diffItems.push(`<div style="margin-left:6px; font-size:0.82rem;">• Added in Cloud: ${addedHolidays.map(formatDate).join(", ")}</div>`);
+    }
+    if (removedHolidays.length) {
+      diffItems.push(`<div style="margin-left:6px; font-size:0.82rem;">• Only on this device: ${removedHolidays.map(formatDate).join(", ")}</div>`);
+    }
   }
 
-  if (!diffItems.length) {
-    diffItems.push(`<div>🔄 <strong>Changes:</strong> Timetable or preferences were updated on another device.</div>`);
+  // Subjects & Timetable diff
+  const localSubs = localState?.subjects || [];
+  const cloudSubs = cloudState?.subjects || [];
+  const localSubById = new Map(localSubs.map(s => [s.id, s]));
+  const cloudSubById = new Map(cloudSubs.map(s => [s.id, s]));
+  const subjectDiffs = [];
+  const dayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const fmtPattern = (pat) => {
+    if (!Array.isArray(pat) || !pat.length) return "none";
+    return pat.map(p => `${dayShort[p.day] || p.day}${p.count > 1 ? `×${p.count}` : ""}`).join(", ");
+  };
+
+  cloudSubs.forEach(cSub => {
+    const lSub = localSubById.get(cSub.id);
+    if (!lSub) {
+      subjectDiffs.push(`Added in Cloud: <b>${escapeHtml(cSub.name)}</b>`);
+    } else {
+      if (lSub.name !== cSub.name) {
+        subjectDiffs.push(`Renamed: <b>${escapeHtml(lSub.name)}</b> → <b>${escapeHtml(cSub.name)}</b>`);
+      }
+      if (Number(lSub.minPct || 0) !== Number(cSub.minPct || 0)) {
+        subjectDiffs.push(`<b>${escapeHtml(cSub.name)}</b> target: Cloud <b>${cSub.minPct}%</b> vs Device <b>${lSub.minPct}%</b>`);
+      }
+      const lPat = JSON.stringify(lSub.schedule?.weeklyPattern || []);
+      const cPat = JSON.stringify(cSub.schedule?.weeklyPattern || []);
+      if (lPat !== cPat) {
+        subjectDiffs.push(`<b>${escapeHtml(cSub.name)}</b> timetable: Cloud (${fmtPattern(cSub.schedule?.weeklyPattern)}) vs Device (${fmtPattern(lSub.schedule?.weeklyPattern)})`);
+      }
+    }
+  });
+  localSubs.forEach(lSub => {
+    if (!cloudSubById.has(lSub.id)) {
+      subjectDiffs.push(`Only on this device: <b>${escapeHtml(lSub.name)}</b>`);
+    }
+  });
+  if (subjectDiffs.length) {
+    diffItems.push(`<div style="margin-top:8px; font-weight:600; color:var(--text);">📚 Subjects &amp; Timetable (${subjectDiffs.length}):</div>`);
+    subjectDiffs.forEach(txt => {
+      diffItems.push(`<div style="margin-left:6px; font-size:0.82rem; line-height:1.4;">• ${txt}</div>`);
+    });
+  }
+
+  // Assignments diff
+  const localAss = localState?.assignments || [];
+  const cloudAss = cloudState?.assignments || [];
+  const localAssById = new Map(localAss.map(a => [a.id, a]));
+  const cloudAssById = new Map(cloudAss.map(a => [a.id, a]));
+  const assDiffs = [];
+  cloudAss.forEach(cA => {
+    const lA = localAssById.get(cA.id);
+    if (!lA) {
+      assDiffs.push(`Added task in Cloud: <b>${escapeHtml(cA.title || "Task")}</b>`);
+    } else if (Boolean(lA.done) !== Boolean(cA.done) || (lA.title || "") !== (cA.title || "")) {
+      assDiffs.push(`Task <b>${escapeHtml(cA.title || "Task")}</b>: Cloud ${cA.done ? "Done" : "Pending"} vs Device ${lA.done ? "Done" : "Pending"}`);
+    }
+  });
+  localAss.forEach(lA => {
+    if (!cloudAssById.has(lA.id)) {
+      assDiffs.push(`Task only on this device: <b>${escapeHtml(lA.title || "Task")}</b>`);
+    }
+  });
+  if (assDiffs.length) {
+    diffItems.push(`<div style="margin-top:8px; font-weight:600; color:var(--text);">📝 Assignments (${assDiffs.length}):</div>`);
+    assDiffs.slice(0, 10).forEach(txt => {
+      diffItems.push(`<div style="margin-left:6px; font-size:0.82rem; line-height:1.4;">• ${txt}</div>`);
+    });
+  }
+
+  // Study targets diff
+  const localTargets = localState?.studyTargets || [];
+  const cloudTargets = cloudState?.studyTargets || [];
+  if (JSON.stringify(localTargets) !== JSON.stringify(cloudTargets)) {
+    diffItems.push(`<div style="margin-top:8px; font-size:0.82rem;">🎯 <strong>Study Targets:</strong> Cloud has ${cloudTargets.length} target(s) vs Device ${localTargets.length}.</div>`);
+  }
+
+  // Settings diff
+  const settingDiffs = [];
+  if ((localState?.startDate || "") !== (cloudState?.startDate || "")) {
+    settingDiffs.push(`Start date: Cloud <b>${formatDate(cloudState?.startDate) || "unset"}</b> vs Device <b>${formatDate(localState?.startDate) || "unset"}</b>`);
+  }
+  if (Number(localState?.defaultTarget || 75) !== Number(cloudState?.defaultTarget || 75)) {
+    settingDiffs.push(`Default target: Cloud <b>${cloudState?.defaultTarget || 75}%</b> vs Device <b>${localState?.defaultTarget || 75}%</b>`);
+  }
+  if ((localState?.studentName || "") !== (cloudState?.studentName || "")) {
+    settingDiffs.push(`Name: Cloud "<b>${escapeHtml(cloudState?.studentName || "")}</b>" vs Device "<b>${escapeHtml(localState?.studentName || "")}</b>"`);
+  }
+  if (settingDiffs.length) {
+    diffItems.push(`<div style="margin-top:8px; font-weight:600; color:var(--text);">⚙️ Settings:</div>`);
+    settingDiffs.forEach(txt => {
+      diffItems.push(`<div style="margin-left:6px; font-size:0.82rem; line-height:1.4;">• ${txt}</div>`);
+    });
   }
 
   return diffItems.join("");
@@ -3831,16 +4084,50 @@ function showSyncChoice(cloudState, isManual = false) {
   const backdrop = document.getElementById("syncChoiceBackdrop");
   if (!backdrop) return;
   if (!isManual && backdrop.style.display === "flex") return;
+  const titleEl = document.getElementById("syncChoiceTitle");
   const text = document.getElementById("syncChoiceText");
   const diffEl = document.getElementById("syncChoiceDiff");
+  const applyBtn = document.getElementById("applyCloudChangeBtn");
+  const keepBtn = document.getElementById("keepThisDeviceBtn");
+  const laterBtn = document.getElementById("dismissCloudChangeBtn");
+
   const updatedAt = Number(cloudState.__sync?.updatedAt || 0);
   const when = updatedAt ? new Date(updatedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "recently";
-  if (text) text.textContent = `Cloud version was saved ${when}. Review differences below:`;
-  if (diffEl) {
-    const diffHtml = describeStateDiff(state, cloudState);
-    diffEl.innerHTML = diffHtml || '<div style="color:var(--accent);">✅ <strong>In sync:</strong> Your device and cloud have identical attendance and subjects!</div>';
-    diffEl.style.display = "block";
+  const diffHtml = describeStateDiff(state, cloudState);
+  const hasDiff = Boolean(diffHtml && diffHtml.trim().length > 0);
+
+  if (hasDiff) {
+    if (titleEl) titleEl.textContent = "Changes found on another device";
+    if (text) text.textContent = `Cloud version was saved ${when}. Exact differences:`;
+    if (diffEl) {
+      diffEl.innerHTML = diffHtml;
+      diffEl.style.display = "block";
+    }
+    if (applyBtn) applyBtn.style.display = "";
+    if (keepBtn) keepBtn.style.display = "";
+    if (laterBtn) laterBtn.textContent = "Later";
+  } else {
+    if (titleEl) titleEl.textContent = "Cloud is in sync ☁️";
+    const lastSync = window.__lastCloudSyncInfo;
+    if (lastSync && lastSync.diffHtml) {
+      const syncedWhen = new Date(lastSync.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+      if (text) text.textContent = `This device is in sync (last cloud update applied ${syncedWhen}). Exact changes synced:`;
+      if (diffEl) {
+        diffEl.innerHTML = lastSync.diffHtml;
+        diffEl.style.display = "block";
+      }
+    } else {
+      if (text) text.textContent = `This device and cloud are identical (last saved ${when}).`;
+      if (diffEl) {
+        diffEl.innerHTML = '<div style="color:var(--accent);">✅ <strong>In sync:</strong> All lectures, subjects, holidays, and tasks match.</div>';
+        diffEl.style.display = "block";
+      }
+    }
+    if (applyBtn) applyBtn.style.display = "none";
+    if (keepBtn) keepBtn.style.display = "none";
+    if (laterBtn) laterBtn.textContent = "Close";
   }
+
   backdrop.style.display = "flex";
   backdrop.setAttribute("aria-hidden", "false");
   playUiSound("soft");
@@ -5094,6 +5381,7 @@ Keep it practical, student-friendly, and concise. Use bold labels for important 
     }
 
     window.triggerGemini = function() {
+      if (window.trackAttrackEvent) window.trackAttrackEvent("open_ai_planner");
       const contextInput = document.getElementById("geminiUserContext");
       if (contextInput) contextInput.value = localStorage.getItem(GEMINI_CONTEXT_KEY) || "";
 
@@ -5390,6 +5678,10 @@ let timetableSnapshot = null;
       if (JSON.stringify(localClean) !== JSON.stringify(cloudClean)) {
         // If incoming cloud is strictly newer, apply it quietly without interrupting
         if (isIncomingCloudNewer(state, cloudState)) {
+          const syncedDiffHtml = describeStateDiff(state, cloudState);
+          if (syncedDiffHtml) {
+            window.__lastCloudSyncInfo = { at: Date.now(), diffHtml: syncedDiffHtml };
+          }
           window.__pendingStartupCloudPush = false;
           pendingCloudState = cloudState;
           window.__latestCloudState = cloudState;
@@ -6053,6 +6345,108 @@ function renderAssignmentChips() {
     container.appendChild(chip);
   });
 }
+    let isCalMassEdit = false;
+    const calMassSelectedDates = new Set();
+
+    function updateMassEditCalBar() {
+      const bar = document.getElementById("massEditCalBar");
+      const btn = document.getElementById("massEditCalBtn");
+      const countEl = document.getElementById("massEditCount");
+      const absBtn = document.getElementById("massMarkAbsentBtn");
+      const presBtn = document.getElementById("massMarkPresentBtn");
+      if (bar) bar.style.display = isCalMassEdit ? "flex" : "none";
+      if (btn) {
+        btn.textContent = isCalMassEdit ? "✕ Cancel" : "✏️ Mass edit";
+        btn.classList.toggle("danger", isCalMassEdit);
+        btn.classList.toggle("secondary", !isCalMassEdit);
+      }
+      const n = calMassSelectedDates.size;
+      if (countEl) countEl.textContent = `${n} day${n === 1 ? "" : "s"} selected`;
+      if (absBtn) absBtn.disabled = n === 0;
+      if (presBtn) presBtn.disabled = n === 0;
+    }
+
+    function applyMassAttendance(attendedVal) {
+      if (calMassSelectedDates.size === 0) return;
+      const holidays = state.holidays || [];
+      let affectedDays = 0;
+      calMassSelectedDates.forEach(iso => {
+        const dayLecs = (state.lectures || []).filter(l => l.date === iso && !l.isCancelled);
+        if (dayLecs.length > 0) {
+          dayLecs.forEach(l => { l.attended = attendedVal; });
+          affectedDays++;
+        } else if (!holidays.includes(iso)) {
+          const dow = parseISO(iso).getDay();
+          let created = 0;
+          (state.subjects || []).forEach(subj => {
+            if (!subj.schedule?.weeklyPattern) return;
+            let occurrences = 0;
+            subj.schedule.weeklyPattern.forEach(p => { if (p.day === dow) occurrences += (p.count || 1); });
+            for (let i = 0; i < occurrences; i++) {
+              state.lectures.push({
+                id: genId("lec"),
+                date: iso,
+                subjectId: subj.id,
+                title: "",
+                isSpecial: false,
+                attended: attendedVal,
+                autoGenerated: true
+              });
+              created++;
+            }
+          });
+          if (created > 0) affectedDays++;
+        }
+      });
+
+      const totalSelected = calMassSelectedDates.size;
+      isCalMassEdit = false;
+      calMassSelectedDates.clear();
+      updateMassEditCalBar();
+
+      const label = attendedVal
+        ? `Marked ${affectedDays || totalSelected} day(s) present`
+        : `Marked ${affectedDays || totalSelected} day(s) absent`;
+      if (window.trackAttrackEvent) {
+        window.trackAttrackEvent("calendar_mass_edit_apply", {
+          action: attendedVal ? "present" : "absent",
+          days_count: String(affectedDays || totalSelected)
+        });
+      }
+      saveState({ label });
+      renderCalendar();
+      renderLectures();
+      if (typeof showUndoToast === "function") showUndoToast(label);
+    }
+
+    (function wireCalMassEdit() {
+      const toggleBtn = document.getElementById("massEditCalBtn");
+      const doneBtn = document.getElementById("massEditDoneBtn");
+      const absBtn = document.getElementById("massMarkAbsentBtn");
+      const presBtn = document.getElementById("massMarkPresentBtn");
+      if (toggleBtn) {
+        toggleBtn.addEventListener("click", () => {
+          isCalMassEdit = !isCalMassEdit;
+          if (!isCalMassEdit) calMassSelectedDates.clear();
+          if (window.trackAttrackEvent) {
+            window.trackAttrackEvent("calendar_mass_edit_toggle", { active: String(isCalMassEdit) });
+          }
+          updateMassEditCalBar();
+          renderCalendar();
+        });
+      }
+      if (doneBtn) {
+        doneBtn.addEventListener("click", () => {
+          isCalMassEdit = false;
+          calMassSelectedDates.clear();
+          updateMassEditCalBar();
+          renderCalendar();
+        });
+      }
+      if (absBtn) absBtn.addEventListener("click", () => applyMassAttendance(false));
+      if (presBtn) presBtn.addEventListener("click", () => applyMassAttendance(true));
+    })();
+
     function renderCalendar() {
       const year = currentMonthDate.getFullYear();
       const month = currentMonthDate.getMonth();
@@ -6069,11 +6463,16 @@ function renderAssignmentChips() {
 
       const startIso = state.startDate || toISODate(new Date());
       const dateToHasLectures = {};
+      const dateToHasAbsent = {};
       state.lectures.forEach(lec => {
         if (lec.date && lec.date >= startIso && !lec.isCancelled) {
           dateToHasLectures[lec.date] = true;
+          if (!lec.attended) {
+            dateToHasAbsent[lec.date] = true;
+          }
         }
       });
+      const holidaysSet = new Set(state.holidays || []);
 
       let dayCounter = 1;
       const todayISO = toISODate(new Date());
@@ -6088,11 +6487,32 @@ function renderAssignmentChips() {
           const iso = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
           cell.textContent = d;
           if (iso === todayISO) cell.classList.add("today");
-          if (iso === selectedISO) cell.classList.add("selected");
-          if (dateToHasLectures[iso]) cell.classList.add("has-lectures");
+          if (isCalMassEdit) {
+            if (calMassSelectedDates.has(iso)) cell.classList.add("mass-selected");
+          } else if (iso === selectedISO) {
+            cell.classList.add("selected");
+          }
+          if (dateToHasAbsent[iso]) {
+            cell.classList.add("has-absent");
+          } else if (dateToHasLectures[iso]) {
+            cell.classList.add("has-lectures");
+          } else if (holidaysSet.has(iso)) {
+            cell.classList.add("is-holiday");
+          }
           
           cell.addEventListener("click", () => {
+            if (isCalMassEdit) {
+              if (calMassSelectedDates.has(iso)) {
+                calMassSelectedDates.delete(iso);
+              } else {
+                calMassSelectedDates.add(iso);
+              }
+              updateMassEditCalBar();
+              renderCalendar();
+              return;
+            }
             selectedDate = parseISO(iso);
+            if (window.trackAttrackEvent) window.trackAttrackEvent("calendar_select_date");
             renderCalendar();
             renderLectures();
           });
@@ -6148,6 +6568,7 @@ function renderLectures() {
       noteBtn.textContent = lec.title ? "📝" : "+ Note";
       noteBtn.title = lec.title ? "Edit lecture note" : "Add a note";
       noteBtn.setAttribute("aria-label", noteBtn.title);
+      if (window.trackAttrackEvent) window.trackAttrackEvent("save_lecture_note", { has_note: String(Boolean(lec.title && lec.title.trim())) });
       saveState();
     }); // Keep the lecture note and its quick-action state in sync.
     const noteBtn = document.createElement("button");
@@ -6167,7 +6588,11 @@ function renderLectures() {
     // REWRITE: Attendance
     const tdAtt = document.createElement("td"); tdAtt.className = "center"; tdAtt.setAttribute("data-label", "Present");
     const cb = document.createElement("input"); cb.type="checkbox"; cb.checked = !!lec.attended;
-    cb.addEventListener("change", () => { lec.attended = cb.checked; saveState(); renderSummary(); renderSubjectStats(); });
+    cb.addEventListener("change", () => {
+      lec.attended = cb.checked;
+      if (window.trackAttrackEvent) window.trackAttrackEvent("toggle_lecture_attendance", { attended: String(cb.checked) });
+      saveState(); renderCalendar(); renderSummary(); renderSubjectStats();
+    });
     tdAtt.appendChild(cb); tr.appendChild(tdAtt);
 
     // --- REWRITE: DELETE BUTTON LOGIC ---
@@ -6693,7 +7118,53 @@ const all = state.lectures.filter(lec => lec.date && lec.date >= start && !lec.i
       renderMobileTimetable();
     }
 
+let activeTrackedView = "homeView";
+let activeTrackedViewStart = Date.now();
+
+function flushTabTimeSpent(reason = "switch") {
+  const now = Date.now();
+  const durationSec = Math.round((now - activeTrackedViewStart) / 1000);
+  if (durationSec >= 1 && window.trackAttrackEvent) {
+    window.trackAttrackEvent("tab_time_spent", {
+      screen_name: activeTrackedView,
+      duration_sec: String(Math.min(durationSec, 7200)),
+      reason
+    });
+  }
+  activeTrackedViewStart = now;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    flushTabTimeSpent("background");
+  } else if (document.visibilityState === "visible") {
+    activeTrackedViewStart = Date.now();
+  }
+});
+window.addEventListener("pagehide", () => flushTabTimeSpent("pagehide"));
+
+setTimeout(() => {
+  if (window.trackAttrackEvent) {
+    window.trackAttrackEvent("app_session_start", {
+      platform: window.AndroidBridge ? "android_app" : "web",
+      theme: document.body.classList.contains("dark") ? "dark" : "light",
+      is_initialized: String(Boolean(state.isInitialized)),
+      subject_count: String((state.subjects || []).length),
+      lecture_count: String((state.lectures || []).length),
+      has_holidays: String(Boolean(state.holidays && state.holidays.length))
+    });
+    window.trackAttrackEvent("screen_view", { screen_name: activeTrackedView });
+  }
+}, 800);
+
 function switchView(viewId) {
+  if (viewId !== activeTrackedView) {
+    flushTabTimeSpent("switch");
+    activeTrackedView = viewId;
+    if (window.trackAttrackEvent) {
+      window.trackAttrackEvent("screen_view", { screen_name: viewId });
+    }
+  }
   playUiSound("soft");
   if (isEditingTt && viewId !== "timetableView") {
     if (typeof handleSaveTimetable === "function") {
@@ -7186,8 +7657,16 @@ if (mobileTtRowsEl) {
     }
   });
 }
-    prevMonthBtn.addEventListener("click", () => { currentMonthDate.setMonth(currentMonthDate.getMonth()-1); renderCalendar(); });
-    nextMonthBtn.addEventListener("click", () => { currentMonthDate.setMonth(currentMonthDate.getMonth()+1); renderCalendar(); });
+    prevMonthBtn.addEventListener("click", () => {
+      currentMonthDate.setMonth(currentMonthDate.getMonth()-1);
+      if (window.trackAttrackEvent) window.trackAttrackEvent("calendar_month_change", { direction: "prev" });
+      renderCalendar();
+    });
+    nextMonthBtn.addEventListener("click", () => {
+      currentMonthDate.setMonth(currentMonthDate.getMonth()+1);
+      if (window.trackAttrackEvent) window.trackAttrackEvent("calendar_month_change", { direction: "next" });
+      renderCalendar();
+    });
     
     addLectureBtn.addEventListener("click", () => {
       state.lectures.push({ id: genId("lec"), date: toISODate(selectedDate), subjectId: "", title:"", isSpecial:false, attended:true, autoGenerated:false });
@@ -7198,12 +7677,14 @@ if (mobileTtRowsEl) {
     markAllAttendedBtn.addEventListener("click", () => {
       const iso = toISODate(selectedDate);
       state.lectures.forEach(l => { if (l.date === iso) l.attended = true; });
-      saveState(); renderLectures();
+      if (window.trackAttrackEvent) window.trackAttrackEvent("mark_all_present");
+      saveState(); renderLectures(); renderCalendar();
     });
     markAllAbsentBtn.addEventListener("click", () => {
       const iso = toISODate(selectedDate);
       state.lectures.forEach(l => { if (l.date === iso) l.attended = false; });
-      saveState(); renderLectures();
+      if (window.trackAttrackEvent) window.trackAttrackEvent("mark_all_absent");
+      saveState(); renderLectures(); renderCalendar();
     });
 
 if (undoLastChangeBtn) undoLastChangeBtn.addEventListener("click", restoreLastChange);
@@ -7214,6 +7695,9 @@ const checkCloudSyncBtnEl = document.getElementById("checkCloudSyncBtn");
 if (checkCloudSyncBtnEl) {
   checkCloudSyncBtnEl.addEventListener("click", () => {
     closeActionsMenu();
+    if (window.trackAttrackEvent) {
+      window.trackAttrackEvent("open_cloud_updates", { has_pending: String(Boolean(pendingCloudState)) });
+    }
     const cloudToCompare = pendingCloudState || window.__latestCloudState || null;
     if (cloudToCompare) {
       showSyncChoice(cloudToCompare, true);
@@ -7224,10 +7708,14 @@ if (checkCloudSyncBtnEl) {
 }
 
 if (applyCloudChangeBtn) {
-  applyCloudChangeBtn.addEventListener("click", () => applyAcceptedCloudState(pendingCloudState));
+  applyCloudChangeBtn.addEventListener("click", () => {
+    if (window.trackAttrackEvent) window.trackAttrackEvent("cloud_sync_decision", { decision: "apply_cloud" });
+    applyAcceptedCloudState(pendingCloudState);
+  });
 }
 if (keepThisDeviceBtn) {
   keepThisDeviceBtn.addEventListener("click", () => {
+    if (window.trackAttrackEvent) window.trackAttrackEvent("cloud_sync_decision", { decision: "keep_device" });
     if (pendingCloudState) ignoredCloudRevisionKey = cloudRevisionKey(pendingCloudState);
     pendingCloudState = null;
     hideSyncChoice();
@@ -7238,6 +7726,7 @@ if (keepThisDeviceBtn) {
 }
 if (dismissCloudChangeBtn) {
   dismissCloudChangeBtn.addEventListener("click", () => {
+    if (window.trackAttrackEvent) window.trackAttrackEvent("cloud_sync_decision", { decision: "dismiss" });
     if (pendingCloudState) ignoredCloudRevisionKey = cloudRevisionKey(pendingCloudState);
     pendingCloudState = null;
     hideSyncChoice();
@@ -7296,6 +7785,7 @@ markHolidayBtn.addEventListener("click", () => {
   if (!state.holidays) state.holidays = [];
   if (!state.holidays.includes(iso)) state.holidays.push(iso);
 
+  if (window.trackAttrackEvent) window.trackAttrackEvent("mark_holiday");
   saveState();
   renderLectures();
   renderCalendar();
@@ -7520,7 +8010,9 @@ if (openGeminiBtn) {
 }
     darkToggle.addEventListener("click", () => {
       const isDark = document.body.classList.contains("dark");
-      setTheme(isDark ? "light" : "dark");
+      const nextTheme = isDark ? "light" : "dark";
+      setTheme(nextTheme);
+      if (window.trackAttrackEvent) window.trackAttrackEvent("toggle_theme", { theme: nextTheme });
     });
     if (soundToggle) {
       soundToggle.addEventListener("click", () => {
@@ -8268,12 +8760,14 @@ function openSleekSelect(selectEl) {
 
   backdrop.style.display = "flex";
   backdrop.setAttribute("aria-hidden", "false");
-  if (showSearch && searchInput) {
-    setTimeout(() => searchInput.focus(), 80);
-  }
+  // Do not auto-focus searchInput on open so mobile/Android soft keyboard doesn't pop up automatically.
 }
 
 window.closeSleekSelect = function() {
+  const searchInput = document.getElementById("sleekSelectSearchInput");
+  if (searchInput && document.activeElement === searchInput) {
+    searchInput.blur();
+  }
   const backdrop = document.getElementById("sleekSelectModalBackdrop");
   if (backdrop) {
     backdrop.style.display = "none";
@@ -8850,11 +9344,17 @@ const downloadIcsBtn = document.getElementById("downloadIcsBtn");
 const openGcalBtn = document.getElementById("openGcalBtn");
 
 if (downloadIcsBtn) {
-  downloadIcsBtn.addEventListener("click", downloadIcsFile);
+  downloadIcsBtn.addEventListener("click", () => {
+    if (window.trackAttrackEvent) window.trackAttrackEvent("export_ics_calendar");
+    downloadIcsFile();
+  });
 }
 
 if (openGcalBtn) {
-  openGcalBtn.addEventListener("click", openGoogleCalendar);
+  openGcalBtn.addEventListener("click", () => {
+    if (window.trackAttrackEvent) window.trackAttrackEvent("open_google_calendar");
+    openGoogleCalendar();
+  });
 }
 
 		// Installed-app shortcuts use ?view=today / ?view=mark and open the day editor.
@@ -8874,6 +9374,8 @@ if (findNotesBtn) {
     const withNotes = state.lectures
       .filter(l => l.title && l.title.trim().length > 0 && !l.isCancelled)
       .sort((a, b) => (a.date < b.date ? 1 : -1)); // Newest first
+
+    if (window.trackAttrackEvent) window.trackAttrackEvent("open_notes_log", { note_count: String(withNotes.length) });
 
     // 2. Clear previous list
     notesList.innerHTML = "";
@@ -8952,6 +9454,8 @@ if (findAbsentBtn) {
       .filter(l => !l.attended && !l.isCancelled && l.date <= todayISO) // Only count past/today absences
       .sort((a, b) => (a.date < b.date ? 1 : -1)); // Newest first
 
+    if (window.trackAttrackEvent) window.trackAttrackEvent("open_absent_log", { absent_count: String(absentLectures.length) });
+
     // 2. Clear previous list
     absentList.innerHTML = "";
     
@@ -9012,6 +9516,142 @@ if (findAbsentBtn) {
 if (closeAbsentBtn) closeAbsentBtn.addEventListener("click", () => absentModalBackdrop.style.display = "none");
 if (absentModalBackdrop) absentModalBackdrop.addEventListener("click", (e) => {
     if(e.target === absentModalBackdrop) absentModalBackdrop.style.display = "none";
+});
+
+// --- 📚 SUBJECT LOG LOGIC ---
+const findSubjectLogBtn = document.getElementById("findSubjectLogBtn");
+const subjectLogModalBackdrop = document.getElementById("subjectLogModalBackdrop");
+const closeSubjectLogBtn = document.getElementById("closeSubjectLogBtn");
+const subjectLogSelect = document.getElementById("subjectLogSelect");
+const subjectLogList = document.getElementById("subjectLogList");
+const subjectLogSummary = document.getElementById("subjectLogSummary");
+const subjectLogFilterBtns = document.querySelectorAll("[data-slog-filter]");
+let subjectLogStatusFilter = "all";
+
+function renderSubjectLogModal() {
+  if (!subjectLogSelect || !subjectLogList) return;
+  const selectedSubId = subjectLogSelect.value;
+  const todayISO = toISODate(new Date());
+
+  let lecs = (state.lectures || []).filter(l => !l.isCancelled && l.date <= todayISO);
+  if (selectedSubId && selectedSubId !== "__all__") {
+    lecs = lecs.filter(l => l.subjectId === selectedSubId);
+  }
+
+  const totalCount = lecs.length;
+  const presentCount = lecs.filter(l => l.attended).length;
+  const absentCount = totalCount - presentCount;
+  const pct = totalCount ? ((presentCount / totalCount) * 100).toFixed(1) : "0.0";
+
+  if (subjectLogSummary) {
+    subjectLogSummary.innerHTML = totalCount > 0
+      ? `<span><strong>${presentCount}/${totalCount}</strong> attended (<strong>${pct}%</strong>) · <span style="color:var(--danger);">${absentCount} absent</span></span><span>Tap any row to jump to date</span>`
+      : `<span>No lectures logged yet.</span>`;
+  }
+
+  let filtered = lecs;
+  if (subjectLogStatusFilter === "present") filtered = lecs.filter(l => l.attended);
+  else if (subjectLogStatusFilter === "absent") filtered = lecs.filter(l => !l.attended);
+
+  filtered.sort((a, b) => (a.date < b.date ? 1 : -1));
+  subjectLogList.innerHTML = "";
+
+  if (filtered.length === 0) {
+    subjectLogList.innerHTML = `<div class='hint' style='text-align:center; padding:20px;'>No matching lectures found.</div>`;
+    return;
+  }
+
+  filtered.forEach(l => {
+    const subj = (state.subjects || []).find(s => s.id === l.subjectId);
+    const row = document.createElement("div");
+    row.className = "subject-stat-row";
+    row.style.display = "flex";
+    row.style.alignItems = "center";
+    row.style.justifyContent = "space-between";
+    row.style.cursor = "pointer";
+    row.style.borderLeft = l.attended ? "4px solid #22c55e" : "4px solid var(--danger)";
+
+    const titleLine = selectedSubId === "__all__"
+      ? (subj ? escapeHtml(subj.name) : "Unknown Subject")
+      : (l.title ? escapeHtml(l.title) : (subj ? escapeHtml(subj.name) : "Lecture"));
+    const subLine = selectedSubId === "__all__" && l.title
+      ? `📅 ${formatDisplayDate(l.date)} · ${escapeHtml(l.title)}`
+      : `📅 ${formatDisplayDate(l.date)}`;
+
+    const badgeStyle = l.attended
+      ? "background:rgba(34,197,94,0.14); color:#16a34a;"
+      : "background:rgba(239,68,68,0.14); color:var(--danger);";
+    const badgeText = l.attended ? "✅ Present" : "❌ Absent";
+
+    row.innerHTML = `
+      <div style="min-width:0; padding-right:8px;">
+        <div style="font-weight:700; font-size:0.92rem; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${titleLine}</div>
+        <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">${subLine}</div>
+      </div>
+      <span class="tag" style="${badgeStyle} flex-shrink:0;">${badgeText}</span>
+    `;
+
+    row.addEventListener("click", () => {
+      if (window.trackAttrackEvent) window.trackAttrackEvent("jump_to_date_from_log", { source: "subject" });
+      subjectLogModalBackdrop.style.display = "none";
+      switchView("dayView");
+      selectedDate = parseISO(l.date);
+      currentMonthDate = new Date(selectedDate);
+      currentMonthDate.setDate(1);
+      renderCalendar();
+      renderLectures();
+    });
+    subjectLogList.appendChild(row);
+  });
+}
+
+if (findSubjectLogBtn) {
+  findSubjectLogBtn.addEventListener("click", () => {
+    closeActionsMenu();
+    if (window.trackAttrackEvent) window.trackAttrackEvent("open_subject_log");
+    if (!subjectLogSelect) return;
+    subjectLogSelect.innerHTML = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "__all__";
+    allOpt.textContent = "All subjects";
+    subjectLogSelect.appendChild(allOpt);
+    (state.subjects || []).forEach(s => {
+      const opt = document.createElement("option");
+      opt.value = s.id;
+      opt.textContent = s.name;
+      subjectLogSelect.appendChild(opt);
+    });
+    const currentFilter = subjectFilterEl ? subjectFilterEl.value : "";
+    subjectLogSelect.value = currentFilter && (state.subjects || []).some(s => s.id === currentFilter)
+      ? currentFilter
+      : ((state.subjects && state.subjects.length === 1) ? state.subjects[0].id : "__all__");
+
+    subjectLogStatusFilter = "all";
+    subjectLogFilterBtns.forEach(b => {
+      const active = b.dataset.slogFilter === "all";
+      b.classList.toggle("secondary", !active);
+    });
+
+    renderSubjectLogModal();
+    subjectLogModalBackdrop.style.display = "flex";
+  });
+}
+
+if (subjectLogSelect) {
+  subjectLogSelect.addEventListener("change", renderSubjectLogModal);
+}
+subjectLogFilterBtns.forEach(btn => {
+  btn.addEventListener("click", () => {
+    subjectLogStatusFilter = btn.dataset.slogFilter || "all";
+    subjectLogFilterBtns.forEach(b => {
+      b.classList.toggle("secondary", b !== btn);
+    });
+    renderSubjectLogModal();
+  });
+});
+if (closeSubjectLogBtn) closeSubjectLogBtn.addEventListener("click", () => subjectLogModalBackdrop.style.display = "none");
+if (subjectLogModalBackdrop) subjectLogModalBackdrop.addEventListener("click", (e) => {
+  if (e.target === subjectLogModalBackdrop) subjectLogModalBackdrop.style.display = "none";
 });
  const VERSION_2_KEY = "attrack_subjectwise_buffer_popup_seen";
 // Show the subject-wise announcement popup ONLY to returning users who already have subjects configured

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "v2.2.8"; // Prompt user before overwriting local attendance with Google Cloud backup
+const CACHE_VERSION = "v2.2.9"; // v1.0.9: calendar dots, mass edit, subject log, cloud diff, touch & analytics
 const CACHE_NAME = `attrack-${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
