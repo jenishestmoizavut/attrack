@@ -5133,6 +5133,12 @@ function sendDailyReminder() {
       const subjectsToWalk = onlySubjectId
         ? state.subjects.filter(s => s.id === onlySubjectId)
         : (state.subjects || []);
+      const preloadedDateSubjs = new Set();
+      (state.lectures || []).forEach(l => {
+        if (!l || !l.date || l.isCancelled) return;
+        if (onlySubjectId && l.subjectId !== onlySubjectId) return;
+        preloadedDateSubjs.add(`${l.date}_${l.subjectId || ""}`);
+      });
       let cur = new Date(); cur.setHours(0, 0, 0, 0);
       cur.setDate(cur.getDate() + 1); // start checking from tomorrow
       let remaining = canBunk;
@@ -5145,6 +5151,7 @@ function sendDailyReminder() {
           let dayCount = 0;
           subjectsToWalk.forEach(subj => {
             if (!subj.schedule?.weeklyPattern) return;
+            if (preloadedDateSubjs.has(`${iso}_${subj.id}`)) return;
             subj.schedule.weeklyPattern.forEach(p => { if (p.day === dow) dayCount += (p.count || 1); });
           });
           if (dayCount > 0) {
@@ -6924,6 +6931,7 @@ const all = state.lectures.filter(lec => lec.date && lec.date >= start && !lec.i
           detail.className = "subject-stat-detail" + (info.cls ? " " + info.cls : "");
           detail.innerHTML = info.html;
           item.classList.add("expanded");
+          emitTrackEvent("expand_subject_card");
         });
 
         item.appendChild(row);
@@ -7120,12 +7128,22 @@ const all = state.lectures.filter(lec => lec.date && lec.date >= start && !lec.i
 
 let activeTrackedView = "homeView";
 let activeTrackedViewStart = Date.now();
+let activeSessionMinutes = 0;
+
+function emitTrackEvent(name, params = {}) {
+  if (typeof window.trackAttrackEvent === "function") {
+    window.trackAttrackEvent(name, params);
+  } else {
+    window.__pendingAnalyticsEvents = window.__pendingAnalyticsEvents || [];
+    window.__pendingAnalyticsEvents.push([name, params]);
+  }
+}
 
 function flushTabTimeSpent(reason = "switch") {
   const now = Date.now();
   const durationSec = Math.round((now - activeTrackedViewStart) / 1000);
-  if (durationSec >= 1 && window.trackAttrackEvent) {
-    window.trackAttrackEvent("tab_time_spent", {
+  if (durationSec >= 1) {
+    emitTrackEvent("tab_time_spent", {
       screen_name: activeTrackedView,
       duration_sec: String(Math.min(durationSec, 7200)),
       reason
@@ -7133,6 +7151,16 @@ function flushTabTimeSpent(reason = "switch") {
   }
   activeTrackedViewStart = now;
 }
+
+setInterval(() => {
+  if (document.visibilityState === "visible") {
+    activeSessionMinutes++;
+    emitTrackEvent("active_minute", {
+      screen_name: activeTrackedView,
+      minute_num: String(activeSessionMinutes)
+    });
+  }
+}, 60000);
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
@@ -7144,26 +7172,22 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => flushTabTimeSpent("pagehide"));
 
 setTimeout(() => {
-  if (window.trackAttrackEvent) {
-    window.trackAttrackEvent("app_session_start", {
-      platform: window.AndroidBridge ? "android_app" : "web",
-      theme: document.body.classList.contains("dark") ? "dark" : "light",
-      is_initialized: String(Boolean(state.isInitialized)),
-      subject_count: String((state.subjects || []).length),
-      lecture_count: String((state.lectures || []).length),
-      has_holidays: String(Boolean(state.holidays && state.holidays.length))
-    });
-    window.trackAttrackEvent("screen_view", { screen_name: activeTrackedView });
-  }
-}, 800);
+  emitTrackEvent("app_session_start", {
+    platform: window.AndroidBridge ? "android_app" : "web",
+    theme: document.body.classList.contains("dark") ? "dark" : "light",
+    is_initialized: String(Boolean(state.isInitialized)),
+    subject_count: String((state.subjects || []).length),
+    lecture_count: String((state.lectures || []).length),
+    has_holidays: String(Boolean(state.holidays && state.holidays.length))
+  });
+  emitTrackEvent("screen_view", { screen_name: activeTrackedView });
+}, 400);
 
 function switchView(viewId) {
   if (viewId !== activeTrackedView) {
     flushTabTimeSpent("switch");
     activeTrackedView = viewId;
-    if (window.trackAttrackEvent) {
-      window.trackAttrackEvent("screen_view", { screen_name: viewId });
-    }
+    emitTrackEvent("screen_view", { screen_name: viewId });
   }
   playUiSound("soft");
   if (isEditingTt && viewId !== "timetableView") {
@@ -10418,6 +10442,11 @@ const firebaseConfig = {
                 }
             } catch (error) {}
         };
+        if (Array.isArray(window.__pendingAnalyticsEvents) && window.__pendingAnalyticsEvents.length) {
+            window.__pendingAnalyticsEvents.splice(0).forEach(([evName, evParams]) => {
+                window.trackAttrackEvent(evName, evParams);
+            });
+        }
 
         enableIndexedDbPersistence(db).catch((err) => console.warn("Offline sync issue:", err.code));
 

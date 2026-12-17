@@ -1,4 +1,4 @@
-const CACHE_VERSION = "v2.2.9"; // v1.0.9: calendar dots, mass edit, subject log, cloud diff, touch & analytics
+const CACHE_VERSION = "v2.2.10"; // Fix preloaded future skip-until calc + queued/heartbeat analytics
 const CACHE_NAME = `attrack-${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
